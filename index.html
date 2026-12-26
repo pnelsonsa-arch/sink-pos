@@ -102,7 +102,7 @@
 
             <div class="pt-4 border-t border-jubileeBorder flex justify-between items-center text-xs">
                 <button onclick="openNewUserModal()" class="text-cyanNeon hover:underline"><i class="fa-solid fa-user-plus mr-1"></i> Add New Staff</button>
-                <span class="text-gray-500 font-mono">v3.9 Crop/Rotate OCR & Sync</span>
+                <span class="text-gray-500 font-mono">v4.0 OCR Review & Multi-Col Parser</span>
             </div>
         </div>
     </div>
@@ -260,7 +260,7 @@
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6 shrink-0">
                     <div>
                         <h2 class="text-xl font-bold text-white">Goods Received Voucher (GRV) & Auto SKU</h2>
-                        <p class="text-xs text-gray-400">Rotate & crop invoice photos for OCR, upload from gallery, scan barcodes, and apply markups.</p>
+                        <p class="text-xs text-gray-400">Rotate & crop invoice photos for OCR, review/edit raw text, scan barcodes, and apply markups.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <label class="bg-cyanNeon/10 border border-cyanNeon/40 hover:bg-cyanNeon/20 text-cyanNeon px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer flex items-center gap-2 transition-all">
@@ -271,6 +271,9 @@
                             <i class="fa-solid fa-image"></i> Upload / Gallery
                             <input type="file" id="invoiceGalleryInput" accept="image/*" class="hidden" onchange="openInvoiceCropper(event)" />
                         </label>
+                        <button type="button" onclick="openOcrReviewModal()" class="bg-[#0a0a0c] border border-jubileeBorder hover:border-emeraldNeon text-emeraldNeon px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all">
+                            <i class="fa-solid fa-file-lines"></i> OCR Text / Paste
+                        </button>
                         <div class="flex items-center gap-1.5 bg-[#0a0a0c] border border-jubileeBorder rounded-xl px-3 py-2 text-xs">
                             <span class="text-gray-400">Auto Markup %</span>
                             <input type="number" id="invoiceAutoMarkup" value="40" min="0" max="300" class="w-14 bg-transparent font-mono text-emeraldNeon font-bold focus:outline-none text-right" />
@@ -383,7 +386,6 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto space-y-6 pr-1">
-                    <!-- KPI STAT CARDS -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div class="bg-jubileeCard border border-jubileeBorder rounded-2xl p-5">
                             <div class="text-[10px] text-gray-400 uppercase font-semibold mb-1">Today's Total Sales</div>
@@ -407,7 +409,6 @@
                         </div>
                     </div>
 
-                    <!-- DRAWER RECONCILIATION & Z-READ -->
                     <div class="bg-jubileeCard border border-jubileeBorder rounded-2xl p-5 space-y-4">
                         <div class="flex items-center justify-between pb-3 border-b border-jubileeBorder">
                             <h3 class="font-bold text-sm text-white"><i class="fa-solid fa-vault text-emeraldNeon mr-2"></i> End-of-Shift Cash Drawer Reconciliation</h3>
@@ -435,7 +436,6 @@
                         </div>
                     </div>
 
-                    <!-- PAYOUTS LOG TABLE -->
                     <div class="bg-jubileeCard border border-jubileeBorder rounded-2xl p-5 space-y-4">
                         <div class="flex items-center justify-between pb-3 border-b border-jubileeBorder">
                             <h3 class="font-bold text-sm text-white"><i class="fa-solid fa-file-invoice-dollar text-magentaNeon mr-2"></i> Today's Cash Payouts & Expenses</h3>
@@ -462,7 +462,6 @@
                         </div>
                     </div>
 
-                    <!-- TODAY'S TICKETS TABLE -->
                     <div class="bg-jubileeCard border border-jubileeBorder rounded-2xl p-5 space-y-4">
                         <h3 class="font-bold text-sm text-white pb-3 border-b border-jubileeBorder"><i class="fa-solid fa-receipt text-cyanNeon mr-2"></i> Today's Sales Tickets Breakdown</h3>
                         <div class="overflow-x-auto">
@@ -701,6 +700,29 @@
         </div>
     </div>
 
+    <!-- OCR RAW TEXT REVIEW & RE-PARSE MODAL -->
+    <div id="ocrReviewModal" class="fixed inset-0 z-50 bg-jubileeBg/95 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-jubileeCard border border-jubileeBorder rounded-3xl p-5 w-full max-w-2xl shadow-2xl space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-jubileeBorder">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-file-lines text-emeraldNeon"></i>
+                    <h3 class="font-bold text-sm text-white">Review / Edit Raw OCR Invoice Text</h3>
+                </div>
+                <button onclick="closeModal('ocrReviewModal')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <p class="text-[11px] text-gray-400">
+                Fix any misread quantities or prices (e.g. <span class="font-mono text-gray-200">6x Castle Lite 340ml 99.99</span>), then click <strong>Import Lines into GRV</strong>.
+            </p>
+            <textarea id="ocrRawTextarea" rows="12" placeholder="Paste or edit invoice lines here..." class="w-full bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-3.5 text-xs font-mono text-gray-100 focus:outline-none focus:border-cyanNeon"></textarea>
+            <div class="flex items-center justify-between gap-2">
+                <button type="button" onclick="closeModal('ocrReviewModal')" class="bg-[#0a0a0c] border border-jubileeBorder text-gray-300 font-bold px-4 py-2.5 rounded-xl text-xs">Close</button>
+                <button type="button" onclick="importEditedOcrText()" class="bg-emeraldNeon hover:opacity-90 text-gray-950 font-bold px-5 py-2.5 rounded-xl text-xs uppercase tracking-wider">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Import Lines into GRV
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ADD / EDIT STOCK ITEM MODAL -->
     <div id="stockModal" class="fixed inset-0 z-50 bg-jubileeBg/90 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="bg-jubileeCard border border-jubileeBorder rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-4">
@@ -852,6 +874,12 @@
                     </button>
                 </div>
 
+                <div class="bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-4 space-y-2">
+                    <div class="font-bold text-white"><i class="fa-solid fa-wand-magic-sparkles text-cyanNeon mr-1.5"></i> Optional Server OCR / Vision Endpoint</div>
+                    <p class="text-gray-400 text-[11px]">Leave blank to use in-browser Tesseract OCR. If set, cropped images POST as JSON <code>{ imageBase64, markup }</code>.</p>
+                    <input type="text" id="ocrEndpointInput" placeholder="https://your-worker.workers.dev/ocr (optional)" onchange="localStorage.setItem('jubilee_ocr_endpoint', this.value.trim())" class="w-full bg-jubileeCard border border-jubileeBorder rounded-xl p-2.5 text-[11px] font-mono text-white focus:outline-none focus:border-cyanNeon" />
+                </div>
+
                 <div class="bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-4 space-y-3">
                     <div class="font-bold text-white"><i class="fa-solid fa-hard-drive text-cyanNeon mr-1.5"></i> Cloud Storage & Drive Configuration</div>
                     <div class="grid grid-cols-2 gap-2">
@@ -922,6 +950,7 @@
         let CASH_PAYOUTS = [];
         let CURRENT_USER = null;
         let GRV_ITEMS = [];
+        let LAST_OCR_TEXT = '';
         let CURRENT_POS_CATEGORY = 'All';
         let CLOUD_CONNECTED = true;
         let qrScannerInstance = null;
@@ -943,6 +972,10 @@
             const urlInput = document.getElementById('googleSheetsUrlInput');
             if (urlInput) urlInput.value = savedUrl;
 
+            const ocrEndpoint = localStorage.getItem('jubilee_ocr_endpoint') || '';
+            const ocrInput = document.getElementById('ocrEndpointInput');
+            if (ocrInput) ocrInput.value = ocrEndpoint;
+
             if (USERS.length === 0) {
                 USERS.push({ id: 1, name: "System Administrator", role: "Admin", pin: "0000" });
                 saveStateToStorage(false);
@@ -953,7 +986,7 @@
             pullDataFromGoogleSheets();
         });
 
-        // --- CROPPER.JS ROTATE/CROP + TESSERACT OCR ---
+        // --- CROPPER.JS ROTATE/CROP + IMPROVED OCR & MULTI-COLUMN PARSER ---
         function openInvoiceCropper(event) {
             const file = event.target.files?.[0];
             event.target.value = '';
@@ -1004,6 +1037,28 @@
             closeModal('invoiceCropModal');
         }
 
+        function openOcrReviewModal() {
+            document.getElementById('ocrRawTextarea').value = LAST_OCR_TEXT || '';
+            const modal = document.getElementById('ocrReviewModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function importEditedOcrText() {
+            const text = document.getElementById('ocrRawTextarea').value || '';
+            LAST_OCR_TEXT = text;
+            const markup = parseFloat(document.getElementById('invoiceAutoMarkup')?.value) || 40;
+            const extracted = parseInvoiceLines(text, markup);
+            closeModal('ocrReviewModal');
+            if (!extracted.length) {
+                alert('Still no matching lines. Format lines like: 6x Castle Lite 340ml 99.99');
+                return;
+            }
+            GRV_ITEMS.push(...extracted);
+            renderGrvList();
+            alert(`Imported ${extracted.length} line(s) into GRV.`);
+        }
+
         function guessCategoryFromName(name) {
             const n = name.toLowerCase();
             if (/(wine|merlot|cabernet|sauvignon|shiraz|pinotage|chenin)/.test(n)) return 'Wine';
@@ -1035,30 +1090,51 @@
             return best;
         }
 
+        function parsePriceToken(token) {
+            const cleaned = token.replace(/R/gi, '').replace(/\s+/g, '').replace(',', '.');
+            const val = parseFloat(cleaned);
+            return Number.isNaN(val) ? NaN : val;
+        }
+
         function parseInvoiceLines(rawText, defaultMarkup) {
             const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             const parsed = [];
-            for (const line of lines) {
-                if (/total|vat|subtotal|tax|invoice|date|page|balance|thank/i.test(line)) continue;
-                const match = line.match(/^(?:(\d{1,3})\s*[xX*]?\s+)?(.+?)\s+R?\s*(\d{1,5}(?:[.,]\d{2}))\s*$/);
-                if (!match) continue;
-                const qty = parseInt(match[1] || '1', 10);
-                const name = match[2].replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9)]+$/g, '').trim();
-                const cost = parseFloat(match[3].replace(',', '.'));
-                if (name.length < 3 || Number.isNaN(cost) || cost <= 0) continue;
 
-                const existing = findMatchingProduct(name);
-                const category = existing ? existing.category : guessCategoryFromName(name);
+            for (const line of lines) {
+                if (/^(invoice|date|page|vat\s*no|reg\s*no|subtotal|total\s*due|grand\s*total|balance|thank)/i.test(line)) continue;
+
+                // Extract price-like numbers at the end of the line (handles "1 450.00", "1,450.00", "R89.99", "89.99")
+                const priceMatches = [...line.matchAll(/R?\s*(\d{1,3}(?:[\s,]\d{3})*(?:[.,]\d{2})|\d+[.,]\d{2})\b/gi)];
+                if (!priceMatches.length) continue;
+
+                const lastPriceMatch = priceMatches[priceMatches.length - 1];
+                const cost = parsePriceToken(lastPriceMatch[1]);
+                if (Number.isNaN(cost) || cost <= 0) continue;
+
+                const prefix = line.slice(0, lastPriceMatch.index).trim();
+                // Optional leading quantity (e.g. "6x", "12 ", "2*")
+                const qtyMatch = prefix.match(/^(\d{1,3})\s*[xX*]?\s+(.+)$/);
+                const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
+                const rawName = (qtyMatch ? qtyMatch[2] : prefix)
+                    .replace(/^[A-Z0-9-]{4,}\s+/i, '') // strip leading SKU if present
+                    .replace(/[^a-zA-Z0-9()./\s-]/g, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                if (rawName.length < 3) continue;
+
+                const existing = findMatchingProduct(rawName);
+                const category = existing ? existing.category : guessCategoryFromName(rawName);
                 const sku = existing ? existing.sku : generateAutoSku(category);
-                const markup = defaultMarkup;
-                const price = Number((cost * (1 + markup / 100)).toFixed(2));
+                const price = Number((cost * (1 + defaultMarkup / 100)).toFixed(2));
+
                 parsed.push({
                     sku,
-                    name: existing ? existing.name : name,
+                    name: existing ? existing.name : rawName,
                     category,
-                    qty,
+                    qty: qty > 0 ? qty : 1,
                     cost,
-                    markup,
+                    markup: defaultMarkup,
                     price,
                     matchedExisting: Boolean(existing)
                 });
@@ -1070,42 +1146,86 @@
             if (!invoiceCropper) return;
 
             const rawCanvas = invoiceCropper.getCroppedCanvas({
-                maxWidth: 1800,
-                maxHeight: 1800,
+                maxWidth: 2200,
+                maxHeight: 2200,
                 imageSmoothingEnabled: true,
                 imageSmoothingQuality: 'high'
             });
             closeInvoiceCropModal();
 
+            // Upscale narrow crops so Tesseract reads small invoice fonts cleanly
+            const scale = rawCanvas.width < 1200 ? Math.min(2.2, 1400 / Math.max(rawCanvas.width, 1)) : 1;
             const procCanvas = document.createElement('canvas');
-            procCanvas.width = rawCanvas.width;
-            procCanvas.height = rawCanvas.height;
+            procCanvas.width = Math.round(rawCanvas.width * scale);
+            procCanvas.height = Math.round(rawCanvas.height * scale);
             const ctx = procCanvas.getContext('2d');
-            ctx.filter = 'grayscale(100%) contrast(170%) brightness(108%)';
-            ctx.drawImage(rawCanvas, 0, 0);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.filter = 'grayscale(100%) contrast(125%) brightness(105%)';
+            ctx.drawImage(rawCanvas, 0, 0, procCanvas.width, procCanvas.height);
 
             const markup = parseFloat(document.getElementById('invoiceAutoMarkup')?.value) || 40;
             const listEl = document.getElementById('grvScannedList');
             listEl.innerHTML = `<div class="text-center py-10 text-cyanNeon text-xs"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i><p>Scanning cropped invoice with OCR...</p></div>`;
 
+            // Optional server/Worker OCR endpoint
+            const ocrEndpoint = (document.getElementById('ocrEndpointInput')?.value || localStorage.getItem('jubilee_ocr_endpoint') || '').trim();
+            if (ocrEndpoint) {
+                try {
+                    const dataUrl = procCanvas.toDataURL('image/jpeg', 0.9);
+                    const res = await fetch(ocrEndpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ imageBase64: dataUrl, markup })
+                    });
+                    const payload = await res.json();
+                    if (Array.isArray(payload.items) && payload.items.length) {
+                        const normalized = payload.items.map(it => {
+                            const cost = Number(it.cost) || 0;
+                            const m = Number(it.markup ?? markup);
+                            const existing = findMatchingProduct(it.name || '');
+                            const cat = it.category || (existing ? existing.category : guessCategoryFromName(it.name || ''));
+                            return {
+                                sku: it.sku || (existing ? existing.sku : generateAutoSku(cat)),
+                                name: existing ? existing.name : (it.name || 'Invoice Item'),
+                                category: cat,
+                                qty: Number(it.qty) || 1,
+                                cost,
+                                markup: m,
+                                price: Number((cost * (1 + m / 100)).toFixed(2)),
+                                matchedExisting: Boolean(existing)
+                            };
+                        });
+                        GRV_ITEMS.push(...normalized);
+                        renderGrvList();
+                        alert(`Server OCR extracted ${normalized.length} line(s).`);
+                        return;
+                    }
+                } catch (err) {
+                    console.warn('Server OCR fallback to Tesseract:', err);
+                }
+            }
+
             try {
                 const worker = await Tesseract.createWorker('eng');
+                await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK });
                 const { data } = await worker.recognize(procCanvas);
                 await worker.terminate();
 
-                const extracted = parseInvoiceLines(data.text || '', markup);
+                LAST_OCR_TEXT = data.text || '';
+                const extracted = parseInvoiceLines(LAST_OCR_TEXT, markup);
                 if (!extracted.length) {
                     renderGrvList();
-                    alert('OCR finished, but no clear "Qty + Item + Price" lines were detected. Try rotating right-side up and cropping tightly around only the item rows.');
+                    openOcrReviewModal();
                     return;
                 }
                 GRV_ITEMS.push(...extracted);
                 renderGrvList();
-                alert(`Extracted ${extracted.length} invoice line(s) with ${markup}% markup applied. Review before posting GRV.`);
+                alert(`Extracted ${extracted.length} invoice line(s) with ${markup}% markup applied. Use "OCR Text / Paste" anytime to review or adjust.`);
             } catch (err) {
                 console.error('Invoice OCR error:', err);
                 renderGrvList();
-                alert('Could not scan cropped invoice image. Check your internet connection and try again.');
+                openOcrReviewModal();
             }
         }
 
