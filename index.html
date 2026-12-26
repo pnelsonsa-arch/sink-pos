@@ -38,6 +38,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
     <!-- Tesseract.js v5 for CamScanner-style Invoice Photo OCR -->
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <!-- Cropper.js for rotating & cropping invoice photos before OCR -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
 
     <!-- Thermal Printer 80mm Receipt Print Styles -->
     <style>
@@ -99,7 +102,7 @@
 
             <div class="pt-4 border-t border-jubileeBorder flex justify-between items-center text-xs">
                 <button onclick="openNewUserModal()" class="text-cyanNeon hover:underline"><i class="fa-solid fa-user-plus mr-1"></i> Add New Staff</button>
-                <span class="text-gray-500 font-mono">v3.8 OCR Invoice Scanner & Sync</span>
+                <span class="text-gray-500 font-mono">v3.9 Crop/Rotate OCR & Sync</span>
             </div>
         </div>
     </div>
@@ -257,12 +260,16 @@
                 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6 shrink-0">
                     <div>
                         <h2 class="text-xl font-bold text-white">Goods Received Voucher (GRV) & Auto SKU</h2>
-                        <p class="text-xs text-gray-400">Scan invoice photos (OCR), scan barcodes, and automatically apply markups.</p>
+                        <p class="text-xs text-gray-400">Rotate & crop invoice photos for OCR, upload from gallery, scan barcodes, and apply markups.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <label class="bg-cyanNeon/10 border border-cyanNeon/40 hover:bg-cyanNeon/20 text-cyanNeon px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer flex items-center gap-2 transition-all">
-                            <i class="fa-solid fa-camera"></i> Scan Invoice Photo
-                            <input type="file" id="invoiceScanInput" accept="image/*" capture="environment" class="hidden" onchange="handleInvoicePhotoScan(event)" />
+                            <i class="fa-solid fa-camera"></i> Take Invoice Photo
+                            <input type="file" id="invoiceCameraInput" accept="image/*" capture="environment" class="hidden" onchange="openInvoiceCropper(event)" />
+                        </label>
+                        <label class="bg-[#0a0a0c] border border-jubileeBorder hover:border-cyanNeon text-gray-200 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer flex items-center gap-2 transition-all">
+                            <i class="fa-solid fa-image"></i> Upload / Gallery
+                            <input type="file" id="invoiceGalleryInput" accept="image/*" class="hidden" onchange="openInvoiceCropper(event)" />
                         </label>
                         <div class="flex items-center gap-1.5 bg-[#0a0a0c] border border-jubileeBorder rounded-xl px-3 py-2 text-xs">
                             <span class="text-gray-400">Auto Markup %</span>
@@ -349,7 +356,7 @@
                         <div id="grvScannedList" class="flex-1 overflow-y-auto space-y-2.5 pr-1">
                             <div class="text-center py-12 text-gray-500 text-xs">
                                 <i class="fa-solid fa-receipt text-3xl mb-2 opacity-20"></i>
-                                <p>No lines added to this GRV yet.<br>Scan an invoice photo, scan barcodes, or enter lines on the left.</p>
+                                <p>No lines added to this GRV yet.<br>Take an invoice photo, upload from gallery, scan barcodes, or enter lines on the left.</p>
                             </div>
                         </div>
 
@@ -554,7 +561,6 @@
                 <button onclick="closeModal('receiptModal')" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
             </div>
 
-            <!-- Receipt Paper Preview -->
             <pre id="receiptPreviewText" class="bg-white text-black font-mono text-[11px] p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed shadow-inner"></pre>
 
             <div class="grid grid-cols-2 gap-2">
@@ -655,6 +661,43 @@
             <p class="text-[11px] text-gray-400 text-center">Point camera at product barcode or QR label to auto-add to GRV.</p>
 
             <button onclick="closeGrvScannerModal()" class="w-full bg-[#0a0a0c] border border-jubileeBorder text-gray-300 font-bold py-2.5 rounded-xl text-xs">Close Scanner</button>
+        </div>
+    </div>
+
+    <!-- INVOICE CROP & ROTATE MODAL -->
+    <div id="invoiceCropModal" class="fixed inset-0 z-50 bg-jubileeBg/95 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-jubileeCard border border-jubileeBorder rounded-3xl p-5 w-full max-w-2xl shadow-2xl space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-jubileeBorder">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-crop-simple text-cyanNeon"></i>
+                    <h3 class="font-bold text-sm text-white">Rotate & Crop Invoice Before Scanning</h3>
+                </div>
+                <button onclick="closeInvoiceCropModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div class="w-full h-[50vh] bg-[#0a0a0c] rounded-2xl overflow-hidden border border-jubileeBorder flex items-center justify-center">
+                <img id="invoiceCropImage" src="" alt="Invoice preview" class="max-w-full max-h-full block" />
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="rotateInvoiceCrop(-90)" class="bg-[#0a0a0c] border border-jubileeBorder hover:border-cyanNeon text-white px-3 py-2 rounded-xl text-xs font-semibold">
+                        <i class="fa-solid fa-rotate-left mr-1"></i> Rotate Left
+                    </button>
+                    <button type="button" onclick="rotateInvoiceCrop(90)" class="bg-[#0a0a0c] border border-jubileeBorder hover:border-cyanNeon text-white px-3 py-2 rounded-xl text-xs font-semibold">
+                        <i class="fa-solid fa-rotate-right mr-1"></i> Rotate Right
+                    </button>
+                    <button type="button" onclick="resetInvoiceCrop()" class="bg-[#0a0a0c] border border-jubileeBorder hover:border-cyanNeon text-gray-300 px-3 py-2 rounded-xl text-xs font-semibold">
+                        Reset
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeInvoiceCropModal()" class="bg-[#0a0a0c] border border-jubileeBorder text-gray-300 font-bold px-4 py-2 rounded-xl text-xs">Cancel</button>
+                    <button type="button" onclick="runOcrOnCroppedInvoice()" class="bg-emeraldNeon hover:opacity-90 text-gray-950 font-bold px-5 py-2 rounded-xl text-xs uppercase tracking-wider">
+                        <i class="fa-solid fa-magnifying-glass mr-1"></i> Crop & Scan OCR
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -797,7 +840,6 @@
             </div>
 
             <div class="space-y-4 text-xs">
-                <!-- GOOGLE SHEETS API CONFIG -->
                 <div class="bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-4 space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="font-bold text-white"><i class="fa-solid fa-file-excel text-emeraldNeon mr-1.5"></i> Google Sheets Web App URL</span>
@@ -810,7 +852,6 @@
                     </button>
                 </div>
 
-                <!-- CLOUD DRIVE STORAGE PATH CONFIG -->
                 <div class="bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-4 space-y-3">
                     <div class="font-bold text-white"><i class="fa-solid fa-hard-drive text-cyanNeon mr-1.5"></i> Cloud Storage & Drive Configuration</div>
                     <div class="grid grid-cols-2 gap-2">
@@ -843,7 +884,6 @@
 
     <!-- MAIN POS SCRIPT LOGIC -->
     <script>
-        // --- GLOBAL STATE & MASTER PRODUCTS ---
         const DEFAULT_SHEETS_URL = "https://script.google.com/macros/s/AKfycbxfpklTrGc-8QG1O-sFwIOaYgPTLJ-s9ol6-HOJIqT8RnkGsZP2CqfYr5RImb2aPqIk/exec";
         let USERS = [];
         let SUPPLIERS = [
@@ -889,6 +929,9 @@
         let barcodeBuffer = '';
         let barcodeTimer = null;
 
+        let invoiceCropper = null;
+        let invoiceCropObjectUrl = null;
+
         let CURRENT_DAY_CASH_SALES = 0;
         let CURRENT_DAY_CARD_SALES = 0;
         let CURRENT_DAY_PAYOUTS = 0;
@@ -910,26 +953,55 @@
             pullDataFromGoogleSheets();
         });
 
-        // --- CAMSCANNER-STYLE INVOICE OCR & SMART PARSER ---
-        function preprocessInvoiceCanvas(file) {
-            return new Promise((resolve, reject) => {
-                const img = new Image();
-                const url = URL.createObjectURL(file);
-                img.onload = () => {
-                    URL.revokeObjectURL(url);
-                    const maxW = 1800;
-                    const scale = img.width > maxW ? maxW / img.width : 1;
-                    const canvas = document.createElement('canvas');
-                    canvas.width = Math.round(img.width * scale);
-                    canvas.height = Math.round(img.height * scale);
-                    const ctx = canvas.getContext('2d');
-                    ctx.filter = 'grayscale(100%) contrast(165%) brightness(108%)';
-                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    resolve(canvas);
-                };
-                img.onerror = reject;
-                img.src = url;
-            });
+        // --- CROPPER.JS ROTATE/CROP + TESSERACT OCR ---
+        function openInvoiceCropper(event) {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+
+            if (invoiceCropObjectUrl) URL.revokeObjectURL(invoiceCropObjectUrl);
+            invoiceCropObjectUrl = URL.createObjectURL(file);
+
+            const img = document.getElementById('invoiceCropImage');
+            img.src = invoiceCropObjectUrl;
+
+            const modal = document.getElementById('invoiceCropModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            if (invoiceCropper) {
+                invoiceCropper.destroy();
+                invoiceCropper = null;
+            }
+
+            img.onload = () => {
+                invoiceCropper = new Cropper(img, {
+                    viewMode: 1,
+                    autoCropArea: 0.9,
+                    responsive: true,
+                    background: false
+                });
+            };
+        }
+
+        function rotateInvoiceCrop(deg) {
+            if (invoiceCropper) invoiceCropper.rotate(deg);
+        }
+
+        function resetInvoiceCrop() {
+            if (invoiceCropper) invoiceCropper.reset();
+        }
+
+        function closeInvoiceCropModal() {
+            if (invoiceCropper) {
+                invoiceCropper.destroy();
+                invoiceCropper = null;
+            }
+            if (invoiceCropObjectUrl) {
+                URL.revokeObjectURL(invoiceCropObjectUrl);
+                invoiceCropObjectUrl = null;
+            }
+            closeModal('invoiceCropModal');
         }
 
         function guessCategoryFromName(name) {
@@ -994,25 +1066,37 @@
             return parsed;
         }
 
-        async function handleInvoicePhotoScan(event) {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (!file) return;
+        async function runOcrOnCroppedInvoice() {
+            if (!invoiceCropper) return;
+
+            const rawCanvas = invoiceCropper.getCroppedCanvas({
+                maxWidth: 1800,
+                maxHeight: 1800,
+                imageSmoothingEnabled: true,
+                imageSmoothingQuality: 'high'
+            });
+            closeInvoiceCropModal();
+
+            const procCanvas = document.createElement('canvas');
+            procCanvas.width = rawCanvas.width;
+            procCanvas.height = rawCanvas.height;
+            const ctx = procCanvas.getContext('2d');
+            ctx.filter = 'grayscale(100%) contrast(170%) brightness(108%)';
+            ctx.drawImage(rawCanvas, 0, 0);
 
             const markup = parseFloat(document.getElementById('invoiceAutoMarkup')?.value) || 40;
             const listEl = document.getElementById('grvScannedList');
-            listEl.innerHTML = `<div class="text-center py-10 text-cyanNeon text-xs"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i><p>Scanning invoice with OCR...</p></div>`;
+            listEl.innerHTML = `<div class="text-center py-10 text-cyanNeon text-xs"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i><p>Scanning cropped invoice with OCR...</p></div>`;
 
             try {
-                const canvas = await preprocessInvoiceCanvas(file);
                 const worker = await Tesseract.createWorker('eng');
-                const { data } = await worker.recognize(canvas);
+                const { data } = await worker.recognize(procCanvas);
                 await worker.terminate();
 
                 const extracted = parseInvoiceLines(data.text || '', markup);
                 if (!extracted.length) {
                     renderGrvList();
-                    alert('OCR finished, but no clear "Qty + Item + Price" lines were detected. Try cropping closer to the table or adding lines manually.');
+                    alert('OCR finished, but no clear "Qty + Item + Price" lines were detected. Try rotating right-side up and cropping tightly around only the item rows.');
                     return;
                 }
                 GRV_ITEMS.push(...extracted);
@@ -1021,7 +1105,7 @@
             } catch (err) {
                 console.error('Invoice OCR error:', err);
                 renderGrvList();
-                alert('Could not scan invoice image. Check your internet connection for OCR worker files and try again.');
+                alert('Could not scan cropped invoice image. Check your internet connection and try again.');
             }
         }
 
@@ -1173,19 +1257,6 @@
             }
         }
 
-        async function syncSaleOrInventoryToGoogleSheets(action, payload) {
-            const url = (document.getElementById('googleSheetsUrlInput')?.value || localStorage.getItem('jubilee_google_script_url') || DEFAULT_SHEETS_URL).trim();
-            if (!url) return;
-            try {
-                await fetch(url, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action, ...payload })
-                });
-            } catch (err) { console.warn("Google Sheets push sync notice:", err); }
-        }
-
         function linkCloudStorageAccount() {
             const provider = document.getElementById('cloudProviderSelect').value;
             const path = document.getElementById('cloudStoragePathInput').value.trim();
@@ -1270,7 +1341,7 @@
             setTimeout(() => {
                 if (!qrScannerInstance) qrScannerInstance = new Html5Qrcode("qrLoginReader");
                 if (qrScannerInstance && qrScannerInstance.isScanning) return;
-                qrScannerInstance.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 200, height: 200 } },
+                qrScannerInstance.start({ facingMode: { ideal: "environment" } }, { fps: 10, qrbox: { width: 200, height: 200 } },
                     (decodedText) => {
                         const matchedUser = USERS.find(u => u.pin === decodedText || u.name.toLowerCase().includes(decodedText.toLowerCase()));
                         if (matchedUser) { closeQrLoginModal(); loginAsUser(matchedUser.id); }
@@ -1293,7 +1364,7 @@
             setTimeout(() => {
                 if (!grvScannerInstance) grvScannerInstance = new Html5Qrcode("grvScannerReader");
                 if (grvScannerInstance && grvScannerInstance.isScanning) return;
-                grvScannerInstance.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 150 } },
+                grvScannerInstance.start({ facingMode: { ideal: "environment" } }, { fps: 10, qrbox: { width: 250, height: 150 } },
                     (decodedText) => {
                         closeGrvScannerModal();
                         const prod = PRODUCTS.find(p => p.sku.toLowerCase() === decodedText.toLowerCase() || p.name.toLowerCase().includes(decodedText.toLowerCase()));
@@ -1580,7 +1651,6 @@
             saveStateToStorage();
             queueOfflineTransaction('log_sale', { sale: saleRecord });
 
-            // Populate Print & WhatsApp Receipt Modal
             const receiptText = buildReceiptText("JUBILEE HOTEL & BOTTLE STORE", saleRecord);
             document.getElementById('receiptPreviewText').innerText = receiptText;
             document.getElementById('printableReceiptArea').innerText = receiptText;
@@ -1597,7 +1667,6 @@
             updateReorderBadge();
         }
 
-        // --- END-OF-SHIFT CASH-UP & RECONCILIATION ---
         function renderDailyCashup() {
             const todayStr = new Date().toDateString();
             const todaySales = SALES_HISTORY.filter(s => new Date(s.date).toDateString() === todayStr);
@@ -1617,7 +1686,6 @@
 
             updateCashupVariance();
 
-            // Render Payouts Table
             const payoutTbody = document.getElementById('dailyPayoutsTableBody');
             if (todayPayouts.length === 0) {
                 payoutTbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-gray-500">No cash payouts recorded today.</td></tr>`;
@@ -1634,7 +1702,6 @@
                 `).join('');
             }
 
-            // Render Tickets Table
             const ticketTbody = document.getElementById('dailyTicketsTableBody');
             if (todaySales.length === 0) {
                 ticketTbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-gray-500">No sales tickets recorded today yet.</td></tr>`;
@@ -1688,7 +1755,6 @@
             alert(`Cash-Up Saved to Google Sheets!\nExpected Cash: R ${expectedCash.toFixed(2)}\nCounted Cash: R ${countedCash.toFixed(2)}\nVariance: R ${variance.toFixed(2)}`);
         }
 
-        // --- INVENTORY & REORDER SYSTEM ---
         function renderInventoryTable() {
             const query = document.getElementById('inventorySearch').value.toLowerCase();
             const tbody = document.getElementById('inventoryTableBody');
@@ -1807,7 +1873,7 @@
             const container = document.getElementById('grvScannedList');
             document.getElementById('grvItemsCount').innerText = `${GRV_ITEMS.length} Lines`;
             if (GRV_ITEMS.length === 0) {
-                container.innerHTML = `<div class="text-center py-12 text-gray-500 text-xs"><i class="fa-solid fa-receipt text-3xl mb-2 opacity-20"></i><p>No lines added to this GRV yet.<br>Scan an invoice photo, scan barcodes, or enter lines on the left.</p></div>`;
+                container.innerHTML = `<div class="text-center py-12 text-gray-500 text-xs"><i class="fa-solid fa-receipt text-3xl mb-2 opacity-20"></i><p>No lines added to this GRV yet.<br>Take an invoice photo, upload from gallery, scan barcodes, or enter lines on the left.</p></div>`;
                 return;
             }
             container.innerHTML = GRV_ITEMS.map((item, idx) => `
@@ -1931,7 +1997,6 @@
             dl.remove();
         }
 
-        // --- PWA: register service worker (installable + offline) ---
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(console.warn));
         }
