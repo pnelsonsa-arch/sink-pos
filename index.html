@@ -102,7 +102,7 @@
 
             <div class="pt-4 border-t border-jubileeBorder flex justify-between items-center text-xs">
                 <button onclick="openNewUserModal()" class="text-cyanNeon hover:underline"><i class="fa-solid fa-user-plus mr-1"></i> Add New Staff</button>
-                <span class="text-gray-500 font-mono">v4.0 OCR Review & Multi-Col Parser</span>
+                <span class="text-gray-500 font-mono">v4.1 Cloud Sync & OCR</span>
             </div>
         </div>
     </div>
@@ -876,8 +876,8 @@
 
                 <div class="bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-4 space-y-2">
                     <div class="font-bold text-white"><i class="fa-solid fa-wand-magic-sparkles text-cyanNeon mr-1.5"></i> Optional Server OCR / Vision Endpoint</div>
-                    <p class="text-gray-400 text-[11px]">Leave blank to use in-browser Tesseract OCR. If set, cropped images POST as JSON <code>{ imageBase64, markup }</code>.</p>
-                    <input type="text" id="ocrEndpointInput" placeholder="https://your-worker.workers.dev/ocr (optional)" onchange="localStorage.setItem('jubilee_ocr_endpoint', this.value.trim())" class="w-full bg-jubileeCard border border-jubileeBorder rounded-xl p-2.5 text-[11px] font-mono text-white focus:outline-none focus:border-cyanNeon" />
+                    <p class="text-gray-400 text-[11px]">Synced across devices via Google Sheets. Cropped images POST as JSON <code>{ imageBase64, markup }</code>.</p>
+                    <input type="text" id="ocrEndpointInput" placeholder="https://your-worker.workers.dev/ocr (optional)" onchange="saveOcrEndpointConfig()" onblur="saveOcrEndpointConfig()" class="w-full bg-jubileeCard border border-jubileeBorder rounded-xl p-2.5 text-[11px] font-mono text-white focus:outline-none focus:border-cyanNeon" />
                 </div>
 
                 <div class="bg-[#0a0a0c] border border-jubileeBorder rounded-2xl p-4 space-y-3">
@@ -1103,7 +1103,6 @@
             for (const line of lines) {
                 if (/^(invoice|date|page|vat\s*no|reg\s*no|subtotal|total\s*due|grand\s*total|balance|thank)/i.test(line)) continue;
 
-                // Extract price-like numbers at the end of the line (handles "1 450.00", "1,450.00", "R89.99", "89.99")
                 const priceMatches = [...line.matchAll(/R?\s*(\d{1,3}(?:[\s,]\d{3})*(?:[.,]\d{2})|\d+[.,]\d{2})\b/gi)];
                 if (!priceMatches.length) continue;
 
@@ -1112,11 +1111,10 @@
                 if (Number.isNaN(cost) || cost <= 0) continue;
 
                 const prefix = line.slice(0, lastPriceMatch.index).trim();
-                // Optional leading quantity (e.g. "6x", "12 ", "2*")
                 const qtyMatch = prefix.match(/^(\d{1,3})\s*[xX*]?\s+(.+)$/);
                 const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
                 const rawName = (qtyMatch ? qtyMatch[2] : prefix)
-                    .replace(/^[A-Z0-9-]{4,}\s+/i, '') // strip leading SKU if present
+                    .replace(/^[A-Z0-9-]{4,}\s+/i, '')
                     .replace(/[^a-zA-Z0-9()./\s-]/g, ' ')
                     .replace(/\s+/g, ' ')
                     .trim();
@@ -1153,7 +1151,6 @@
             });
             closeInvoiceCropModal();
 
-            // Upscale narrow crops so Tesseract reads small invoice fonts cleanly
             const scale = rawCanvas.width < 1200 ? Math.min(2.2, 1400 / Math.max(rawCanvas.width, 1)) : 1;
             const procCanvas = document.createElement('canvas');
             procCanvas.width = Math.round(rawCanvas.width * scale);
@@ -1168,7 +1165,6 @@
             const listEl = document.getElementById('grvScannedList');
             listEl.innerHTML = `<div class="text-center py-10 text-cyanNeon text-xs"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i><p>Scanning cropped invoice with OCR...</p></div>`;
 
-            // Optional server/Worker OCR endpoint
             const ocrEndpoint = (document.getElementById('ocrEndpointInput')?.value || localStorage.getItem('jubilee_ocr_endpoint') || '').trim();
             if (ocrEndpoint) {
                 try {
@@ -1179,15 +1175,30 @@
                         body: JSON.stringify({ imageBase64: dataUrl, markup })
                     });
                     const payload = await res.json();
+                    if (payload.invoice_no) {
+                        const invEl = document.getElementById('grvInvoiceNum');
+                        if (invEl) invEl.value = payload.invoice_no;
+                    }
+                    if (payload.supplier) {
+                        const supEl = document.getElementById('grvSupplier');
+                        if (supEl) {
+                            if (!SUPPLIERS.includes(payload.supplier)) {
+                                SUPPLIERS.push(payload.supplier);
+                                populateSupplierSelect();
+                            }
+                            supEl.value = payload.supplier;
+                        }
+                    }
                     if (Array.isArray(payload.items) && payload.items.length) {
                         const normalized = payload.items.map(it => {
-                            const cost = Number(it.cost) || 0;
+                            const cost = Number(it.cost ?? it.unit_price) || 0;
                             const m = Number(it.markup ?? markup);
-                            const existing = findMatchingProduct(it.name || '');
-                            const cat = it.category || (existing ? existing.category : guessCategoryFromName(it.name || ''));
+                            const rawName = it.name || it.description || 'Invoice Item';
+                            const existing = findMatchingProduct(rawName);
+                            const cat = it.category || (existing ? existing.category : guessCategoryFromName(rawName));
                             return {
-                                sku: it.sku || (existing ? existing.sku : generateAutoSku(cat)),
-                                name: existing ? existing.name : (it.name || 'Invoice Item'),
+                                sku: it.sku || it.code || (existing ? existing.sku : generateAutoSku(cat)),
+                                name: existing ? existing.name : rawName,
                                 category: cat,
                                 qty: Number(it.qty) || 1,
                                 cost,
@@ -1326,6 +1337,12 @@
             } catch (e) { console.error("Storage load failed", e); }
         }
 
+        function saveOcrEndpointConfig() {
+            const url = (document.getElementById('ocrEndpointInput')?.value || '').trim();
+            localStorage.setItem('jubilee_ocr_endpoint', url);
+            queueOfflineTransaction('sync_config', { config: { ocrEndpoint: url } });
+        }
+
         function saveStateToStorage(pushInventory = true) {
             try {
                 localStorage.setItem('jubilee_users', JSON.stringify(USERS));
@@ -1336,7 +1353,11 @@
                 if (pushInventory) {
                     const url = document.getElementById('googleSheetsUrlInput')?.value.trim() || DEFAULT_SHEETS_URL;
                     localStorage.setItem('jubilee_google_script_url', url);
-                    queueOfflineTransaction('sync_inventory', { products: PRODUCTS });
+                    queueOfflineTransaction('sync_inventory', {
+                        products: PRODUCTS,
+                        users: USERS,
+                        suppliers: SUPPLIERS
+                    });
                 }
             } catch (e) { console.error("Storage save failed", e); }
         }
@@ -1349,29 +1370,58 @@
 
             const pendingQueue = JSON.parse(localStorage.getItem('jubilee_sync_queue') || '[]');
             const hasPending = pendingQueue.some(q => q.type === 'sync_inventory' || q.type === 'log_grv' || q.type === 'log_sale');
+            const hasConfigPending = pendingQueue.some(q => q.type === 'sync_config');
 
             try {
                 const res = await fetch(url, { cache: 'no-store' });
                 const data = await res.json();
-                if ((data.status === 'success' || data.status === 'ok') && Array.isArray(data.products) && data.products.length > 0 && !hasPending) {
-                    PRODUCTS = data.products.map((p, index) => ({
-                        id: index + 1,
-                        sku: String(p.sku),
-                        name: p.name,
-                        category: p.category || 'Wine',
-                        cost: parseFloat(p.cost) || 0,
-                        price: parseFloat(p.price) || 0,
-                        stock: parseInt(p.stock, 10) || 0,
-                        minStock: parseInt(p.minReorder ?? p.minStock, 10) || 10,
-                        supplier: p.supplier || 'Distell SA'
-                    }));
-                    localStorage.setItem('jubilee_products', JSON.stringify(PRODUCTS));
+                if (data.status === 'success' || data.status === 'ok') {
+                    if (Array.isArray(data.products) && data.products.length > 0 && !hasPending) {
+                        PRODUCTS = data.products.map((p, index) => ({
+                            id: index + 1,
+                            sku: String(p.sku),
+                            name: p.name,
+                            category: p.category || 'Wine',
+                            cost: parseFloat(p.cost) || 0,
+                            price: parseFloat(p.price) || 0,
+                            stock: parseInt(p.stock, 10) || 0,
+                            minStock: parseInt(p.minReorder ?? p.minStock, 10) || 10,
+                            supplier: p.supplier || 'Distell SA'
+                        }));
+                        localStorage.setItem('jubilee_products', JSON.stringify(PRODUCTS));
+                    }
+                    if (data.config && typeof data.config.ocrEndpoint === 'string' && !hasConfigPending) {
+                        const remoteOcr = data.config.ocrEndpoint.trim();
+                        if (remoteOcr) {
+                            localStorage.setItem('jubilee_ocr_endpoint', remoteOcr);
+                            const ocrInput = document.getElementById('ocrEndpointInput');
+                            if (ocrInput) ocrInput.value = remoteOcr;
+                        }
+                    }
+                    if (Array.isArray(data.users) && data.users.length > 0) {
+                        USERS = data.users;
+                        localStorage.setItem('jubilee_users', JSON.stringify(USERS));
+                        populateUserSelect();
+                    }
+                    if (Array.isArray(data.suppliers) && data.suppliers.length > 0) {
+                        SUPPLIERS = data.suppliers;
+                        localStorage.setItem('jubilee_suppliers', JSON.stringify(SUPPLIERS));
+                        populateSupplierSelect();
+                    }
+                    if (Array.isArray(data.sales)) {
+                        SALES_HISTORY = data.sales;
+                        localStorage.setItem('jubilee_sales', JSON.stringify(SALES_HISTORY));
+                    }
+                    if (Array.isArray(data.payouts)) {
+                        CASH_PAYOUTS = data.payouts;
+                        localStorage.setItem('jubilee_payouts', JSON.stringify(CASH_PAYOUTS));
+                    }
                     renderPosGrid();
                     renderInventoryTable();
                     renderReorderTable();
                     updateReorderBadge();
                 }
-                if (hasPending) autoSyncWithGoogle();
+                if (hasPending || hasConfigPending) autoSyncWithGoogle();
             } catch (err) {
                 console.warn("Google Sheets live pull notice (CORS/offline mode):", err);
             }
@@ -2182,11 +2232,14 @@
                         : [];
                     localStorage.setItem('jubilee_sync_queue', JSON.stringify(remaining));
 
-                    if (data.inventory?.length) {
-                        localStorage.setItem('jubilee_inventory', JSON.stringify(data.inventory));
+                    if (Array.isArray(data.inventory) && data.inventory.length > 0) {
+                        PRODUCTS = data.inventory;
+                        localStorage.setItem('jubilee_products', JSON.stringify(PRODUCTS));
                     }
-                    if (data.staff?.length) {
-                        localStorage.setItem('jubilee_staff', JSON.stringify(data.staff));
+                    if (Array.isArray(data.staff) && data.staff.length > 0) {
+                        USERS = data.staff;
+                        localStorage.setItem('jubilee_users', JSON.stringify(USERS));
+                        populateUserSelect();
                     }
                 }
             } catch (err) {
